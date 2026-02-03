@@ -18,8 +18,8 @@ where M : MonadIO<M>
 public class TimedUnliftIO<M> : WithTimeout<M>
 where M : MonadUnliftIO<M>
 {
-  public K<M, Option<A>> Run<A>(Func<K<M, A>> ma, TimeSpan timeout) =>
-    ma().TimeoutIO(timeout).Map(Some).MapIO(x =>
+  K<M, Option<A>> WithTimeout<M>.Run<A>(Func<K<M, A>> ma, TimeSpan timeout) =>
+    M.TimeoutIO(ma(), timeout).Map(Some).MapIO(x =>
       x.Catch(
         Predicate: e => e.Is(Errors.TimedOut) || e.Is(Errors.Cancelled),
         Fail: _ => IO.pure<Option<A>>(None)));
@@ -47,7 +47,10 @@ public static class ScheduleExtensions
     ts > spent ? Some(ts - spent) : None;
 
   public static (Option<X> Head, Iterable<X> Tail) Uncons<X>(this Iterable<X> xs) =>
-    xs.IsEmpty() ? (None, xs) : (xs.Head(), xs.Tail());
+    LanguageExt.Iterable.head(xs).Match(
+      None: () => (None, xs),
+      Some: h => (Some(h), xs.Tail)
+    );
 
   public static (Option<TimeSpan> Head, Iterable<Duration> Tail) Pop(this Iterable<Duration> schedule) => (
     from durRest in Identity.Pure(schedule.Uncons())

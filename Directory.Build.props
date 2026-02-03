@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- Target latest stable .NET if possible; individual projects can override -->
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
 
     <!-- Consistent build behavior across projects -->
     <Nullable>enable</Nullable>

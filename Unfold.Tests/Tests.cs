@@ -28,19 +28,34 @@ Alternative<MyEitherIO<E>>
     new MyEitherIO<E, B>(ma.As().Run.Map(f));
 
   public static K<MyEitherIO<E>, A> LiftIO<A>(IO<A> io) =>
-    new MyEitherIO<E, A>(EitherT<E, IO, A>.LiftIO(io));
+    new MyEitherIO<E, A>(EitherT.liftIO<E, IO, A>(io));
 
   public static K<MyEitherIO<E>, A> Choose<A>(K<MyEitherIO<E>, A> ma, Func<K<MyEitherIO<E>, A>> mb) =>
-    new MyEitherIO<E, A>(ma.As().Run.Choose(() => mb().As().Run).As());
+    new MyEitherIO<E, A>(ma.As().Run.Choose(mb().As().Run).As());
 
   public static K<MyEitherIO<E>, A> Choose<A>(K<MyEitherIO<E>, A> ma, K<MyEitherIO<E>, A> mb) =>
     Choose(ma, () => mb);
 
   public static K<MyEitherIO<E>, A> Empty<A>() =>
-    new MyEitherIO<E, A>(EitherT<E, IO, A>.Left(default!));
+    new MyEitherIO<E, A>(EitherT.Left<E, IO, A>(default!));
 
   public static K<MyEitherIO<E>, A> Combine<A>(K<MyEitherIO<E>, A> ma, K<MyEitherIO<E>, A> mb) =>
     Choose(ma, () => mb);
+
+  static K<MyEitherIO<E>, B> Monad<MyEitherIO<E>>.Recur<A, B>(A value, Func<A, K<MyEitherIO<E>, Next<A, B>>> f)
+  {
+    throw new NotImplementedException();
+  }
+
+  static K<MyEitherIO<E>, B> Applicative<MyEitherIO<E>>.Apply<A, B>(K<MyEitherIO<E>, Func<A, B>> mf, Memo<MyEitherIO<E>, A> ma)
+  {
+    throw new NotImplementedException();
+  }
+
+  static K<MyEitherIO<E>, A> Choice<MyEitherIO<E>>.Choose<A>(K<MyEitherIO<E>, A> fa, Memo<MyEitherIO<E>, A> fb)
+  {
+    throw new NotImplementedException();
+  }
 }
 
 public record MyEitherIOIso<S>() : IsoUnfoldContext<MyEitherIO<S>, S>
@@ -254,7 +269,7 @@ public class Tests
     var iterations = 50000; // Large enough to cause stack overflow if recursive
 
     var unfold = Unfold.foreverM(() =>
-      new MyEitherIO<Unit, Unit>(EitherT<Unit, IO, Unit>.LiftIO(
+      new MyEitherIO<Unit, Unit>(EitherT.liftIO<Unit, IO, Unit>(
         from _incrementedCount in swapIO(count, c => c + 1)
         from _incrementedStepCount in swapIO(stepCount, s => s + 1)
         select unit
