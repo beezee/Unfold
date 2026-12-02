@@ -290,4 +290,86 @@ public class Tests
     // with this many iterations, demonstrating that Iter is stack-safe:
     // var recursiveResult = unfold.Unfold.IterRec().As().Run(); // Would throw!
   }
+
+  static UnfoldFromIO<int, MyEitherIO<int>, int, MyEitherIOIso<int>> CountingUnfold(
+    int max, Func<int, EnvIO, Unit> step) =>
+    new Unfold<int, MyEitherIO<int>, int>(0, n =>
+      new MyEitherIO<int, (Option<int>, Option<int>)>(
+        EitherT.liftIO<int, IO, (Option<int>, Option<int>)>(IO.lift(env =>
+        {
+          step(n, env);
+          return (n + 1 < max ? Some(n + 1) : None, Some(n));
+        }))))
+      .IsoUnfoldContext(new MyEitherIOIso<int>());
+
+  static object RunLoop(string loop, int max, Func<int, EnvIO, Unit> step, CancellationToken token)
+  {
+    var env = EnvIO.New(token: token);
+    var unfold = CountingUnfold(max, step);
+    return loop == "Collect"
+      ? unfold.Collect().As().Run.Run().Run(env)
+      : unfold.Iter().As().Run.Run().Run(env);
+  }
+
+  [Theory]
+  [InlineData("Collect")]
+  [InlineData("Iter")]
+  public void CancelledBeforeRunTest(string loop)
+  {
+    var runs = 0;
+    using var cts = new CancellationTokenSource();
+    cts.Cancel();
+    Assert.ThrowsAny<OperationCanceledException>(() =>
+      RunLoop(loop, 10, (_, _) => { runs++; return unit; }, cts.Token));
+    Assert.Equal(0, runs);
+  }
+
+  [Theory]
+  [InlineData("Collect")]
+  [InlineData("Iter")]
+  public void CancelledDuringStepTest(string loop)
+  {
+    var observedCancel = false;
+    using var cts = new CancellationTokenSource();
+    cts.CancelAfter(TimeSpan.FromMilliseconds(50));
+    Assert.ThrowsAny<OperationCanceledException>(() =>
+      RunLoop(loop, 2, (_, env) =>
+      {
+        env.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(2));
+        observedCancel = env.Token.IsCancellationRequested;
+        env.Token.ThrowIfCancellationRequested();
+        return unit;
+      }, cts.Token));
+    Assert.True(observedCancel);
+  }
+
+  [Theory]
+  [InlineData("Collect")]
+  [InlineData("Iter")]
+  public void CancelledAfterStepTest(string loop)
+  {
+    const int k = 3;
+    var runs = 0;
+    using var cts = new CancellationTokenSource();
+    Assert.ThrowsAny<OperationCanceledException>(() =>
+      RunLoop(loop, 1000, (n, _) =>
+      {
+        runs++;
+        if (n == k) cts.Cancel();
+        return unit;
+      }, cts.Token));
+    Assert.Equal(k + 1, runs);
+  }
+
+  [Fact]
+  public void UncancelledRunTest()
+  {
+    using var cts = new CancellationTokenSource();
+    Assert.Equal(
+      Right<int, (Option<int>, Seq<int>)>((Some(4), [0, 1, 2, 3, 4])),
+      RunLoop("Collect", 5, (_, _) => unit, cts.Token));
+    Assert.Equal(
+      Right<int, Option<int>>(Some(4)),
+      RunLoop("Iter", 5, (_, _) => unit, cts.Token));
+  }
 }
