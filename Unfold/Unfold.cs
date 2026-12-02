@@ -436,19 +436,20 @@ public static partial class Unfold
   where T : IsoUnfoldContext<M, S> {
     var results = new List<A>();
     Option<S> lastProcessedState = None;
-    return unfold.Iso.FromUnfoldContext(EitherT.lift<S, IO, (Option<S>, Seq<A>)>(IO.lift(() =>
+    return unfold.Iso.FromUnfoldContext(EitherT.lift<S, IO, (Option<S>, Seq<A>)>(IO.lift(env =>
     {
       var stateOpt = Some(unfold.Unfold.Start);
 
       while (stateOpt.IsSome)
       {
+        env.Token.ThrowIfCancellationRequested();
         var s = stateOpt.IfNone(unfold.Unfold.Start);
 
         var stepRes =
           unfold.Iso.ToUnfoldContext(s, unfold.Unfold.Step(s))
               .As()
               .Run()
-              .Run();
+              .Run(env);
 
         lastProcessedState = stepRes.Swap().ToOption().IfNone(s);
         stateOpt = stepRes.ToOption().Bind(x => x.State);
@@ -464,19 +465,20 @@ public static partial class Unfold
   )
   where T : IsoUnfoldContext<M, S> {
     Option<S> lastProcessedState = None;
-    return unfold.Iso.FromUnfoldContext(EitherT.lift<S, IO, Option<S>>(IO.lift(() =>
+    return unfold.Iso.FromUnfoldContext(EitherT.lift<S, IO, Option<S>>(IO.lift(env =>
     {
       var stateOpt = Some(unfold.Unfold.Start);
 
       while (stateOpt.IsSome)
       {
+        env.Token.ThrowIfCancellationRequested();
         var s = stateOpt.IfNone(unfold.Unfold.Start);
 
         var stepRes =
           unfold.Iso.ToUnfoldContext(s, unfold.Unfold.Step(s))
               .As()
               .Run()
-              .Run();
+              .Run(env);
 
         lastProcessedState = stepRes.Swap().ToOption().IfNone(s);
         stateOpt = stepRes.ToOption().Bind(x => x.State);
